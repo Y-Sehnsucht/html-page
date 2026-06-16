@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>动态高维向量检索系统算法设计与性能优化</title>
+    <!-- Google Fonts 引入学术及代码字体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome 图标库 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- KaTeX 数学公式渲染引擎 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f1f5f9;
+            --slide-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #475569;
+            --accent-blue: #1d4ed8;
+            --accent-indigo: #4338ca;
+            --accent-emerald: #047857;
+            --accent-rose: #be123c;
+            --border-color: #e2e8f0;
+            --code-bg: #0f172a;
+            --code-text: #f8fafc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Noto Sans SC', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 统一标准 16:9 学术演示视口 */
+        #viewport {
+            width: 1280px;
+            height: 720px;
+            background-color: var(--slide-bg);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06);
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+
+        /* 幻灯片单页样式 */
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 50px 70px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .slide.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* 页眉设计 */
+        .slide-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+        }
+
+        .header-title-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .badge-storage { background-color: #eff6ff; color: var(--accent-blue); border: 1px solid #dbeafe; }
+        .badge-query { background-color: #f0fdf4; color: var(--accent-emerald); border: 1px solid #dcfce7; }
+        .badge-delete { background-color: #fff1f2; color: var(--accent-rose); border: 1px solid #ffe4e6; }
+        .badge-strategy { background-color: #f5f3ff; color: var(--accent-indigo); border: 1px solid #ede9fe; }
+
+        .slide-title {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .academic-section {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        /* 页面正文内容 */
+        .slide-content {
+            flex-grow: 1;
+            height: calc(100% - 90px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        /* 通用排版布局 */
+        .layout-split {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            align-items: center;
+            height: 100%;
+        }
+
+        .layout-three {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            height: 100%;
+            align-items: stretch;
+        }
+
+        /* 精致学术卡片 */
+        .card {
+            background-color: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            height: 100%;
+            transition: border-color 0.3s ease;
+        }
+        .card:hover {
+            border-color: var(--accent-blue);
+        }
+        .card-icon {
+            font-size: 22px;
+            color: var(--accent-blue);
+            margin-bottom: 12px;
+        }
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: var(--text-main);
+        }
+        .card-desc {
+            font-size: 13.5px;
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+
+        /* 类比/高亮块 */
+        .analogy-box {
+            background-color: #faf5ff;
+            border-left: 4px solid #8b5cf6;
+            padding: 15px;
+            border-radius: 0 8px 8px 0;
+            margin-bottom: 12px;
+        }
+        .analogy-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #6d28d9;
+            margin-bottom: 4px;
+        }
+        .analogy-text {
+            font-size: 13px;
+            color: #5b21b6;
+            line-height: 1.5;
+        }
+
+        /* 数学公式展示区 */
+        .math-box {
+            background-color: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 12px;
+            text-align: center;
+            margin: 10px 0;
+        }
+
+        /* 代码块样式 - 严禁乱序与无换行 */
+        .code-block {
+            background-color: var(--code-bg);
+            border-radius: 6px;
+            padding: 14px;
+            color: var(--code-text);
+            font-family: 'Fira Code', monospace;
+            font-size: 11.5px;
+            line-height: 1.45;
+            overflow-y: auto;
+            max-height: 100%;
+            border: 1px solid #1e293b;
+        }
+        .code-comment { color: #64748b; font-style: italic; }
+        .code-keyword { color: #f43f5e; font-weight: 600; }
+        .code-type { color: #38bdf8; }
+        .code-func { color: #a855f7; }
+        .code-num { color: #fbbf24; }
+
+        /* 封面页特有样式 */
+        .cover-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 100%;
+            padding: 30px 10px;
+        }
+        .cover-header {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            color: var(--text-muted);
+        }
+        .cover-body h1 {
+            font-size: 42px;
+            font-weight: 800;
+            color: var(--text-main);
+            line-height: 1.25;
+            margin-bottom: 15px;
+        }
+        .cover-body p {
+            font-size: 16px;
+            color: var(--text-muted);
+            max-width: 800px;
+            line-height: 1.6;
+        }
+        .cover-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-top: 1px solid var(--border-color);
+            padding-top: 20px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* 文本条目样式 */
+        .list-item {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+            align-items: flex-start;
+        }
+        .list-bullet {
+            color: var(--accent-blue);
+            font-size: 14px;
+            margin-top: 2px;
+        }
+        .list-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 3px;
+        }
+        .list-desc {
+            font-size: 13px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+
+        /* 控制面板 */
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            right: 70px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            z-index: 100;
+        }
+        .btn-nav {
+            background-color: var(--slide-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-nav:hover {
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+            background-color: #f0f6ff;
+        }
+        .counter {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            font-family: 'Fira Code', monospace;
+        }
+
+        /* 顶端进度条 */
+        .progress-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background-color: #f1f5f9;
+            z-index: 100;
+        }
+        #progress {
+            height: 100%;
+            width: 0%;
+            background-color: var(--accent-blue);
+            transition: width 0.3s ease;
+        }
+
+        /* 底部页脚指示器 */
+        .slide-footer-info {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-align: left;
+            position: absolute;
+            bottom: 20px;
+            left: 70px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="viewport">
+        <!-- 进度条 -->
+        <div class="progress-bar"><div id="progress"></div></div>
+
+        <!-- ==================== SLIDE 1: 封面 ==================== -->
+        <div class="slide active">
+            <div class="cover-container">
+                <div class="cover-header">
+                    <i class="fa-solid fa-graduation-cap"></i> 算法设计与高性能计算汇报
+                </div>
+                <div class="cover-body">
+                    <h1>动态高维向量检索系统<br>算法设计与性能优化</h1>
+                    <p>Mini-VDB：针对 RAG 语义检索场景构建的高并发、毫秒级高维向量检索数据库内核。</p>
+                </div>
+                <div class="cover-footer">
+                    <div>
+                        <strong>汇报模块：</strong> 存储层、查询层、删除与更新平摊机制<br>
+                        <strong>核心技术：</strong> AVX2 矢量计算 / AABB 包围盒剪枝 / 混合双轨检索
+                    </div>
+                    <div style="text-align: right;">
+                        <strong>用时限制：</strong> 5-6 分钟<br>
+                        <strong>学术风格：</strong> 极简浅色风 (Light Academic Mode)
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 2: 问题分析-高维灾难 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">问题分析 / Analysis</span>
+                    <h2 class="slide-title">1. 高维空间挑战：维度灾难 (Curse of Dimensionality)</h2>
+                </div>
+                <span class="academic-section">1 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">空间呈指数级膨胀</span>
+                                <span class="list-desc">当维度 $d$ 增加，超立方体的体积呈几何式爆发。点之间的几何相对距离逐渐闭合。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-arrows-left-right-to-line"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">距离集中现象 (Distance Concentration)</span>
+                                <span class="list-desc">在高维空间中，任意两点间的相对欧氏距离趋近相等。经典的几何树形切分在此环境下面临极度失效。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <span class="card-icon" style="color: var(--accent-rose);"><i class="fa-solid fa-network-wired"></i></span>
+                        <span class="card-title">对索引结构的影响</span>
+                        <p class="card-desc">高维环境下，经典的空间索引树（如 KD-Tree）在回溯过程中会被迫遍历近乎 100% 的空间分区，此时树遍历与回溯栈开销甚至超越了传统的暴力扫描计算开销。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 3: 问题分析-动态排序 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">问题分析 / Analysis</span>
+                    <h2 class="slide-title">2. 动态系统挑战：无法按统一规律排序</h2>
+                </div>
+                <span class="academic-section">2 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="card" style="background-color: #fafbfd;">
+                        <span class="card-icon"><i class="fa-solid fa-arrow-down-up-navigation"></i></span>
+                        <span class="card-title">检索顺序的特征依赖性</span>
+                        <p class="card-desc">普通排序基于固定属性值（如大小、时间戳等）。但在向量相似度检索中，一个点 $v$ 在当前库里的排名完全取决于<b>查询向量 $q$ 的空间坐标</b>。</p>
+                        <p class="card-desc" style="margin-top: 8px;">同一批数据在不同的查询中具有瞬时改变的有序性，这就决定了无法依靠一次性预排序一劳永逸地解决未来所有的查询。</p>
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">实时动态增删挑战</span>
+                                <span class="list-desc">当系统高频增删向量时，频繁维护一棵树的物理拓扑平衡需要消耗极高的时间开销。在工业 RAG 生产环境下是不可承受的。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 4: 问题分析-TOPK矛盾 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">问题分析 / Analysis</span>
+                    <h2 class="slide-title">3. 资源约束：Top-K 检索、计算与查询成本</h2>
+                </div>
+                <span class="academic-section">3 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-cube"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">计算成本的爆发 (Computational Cost)</span>
+                                <span class="list-desc">每次相似度计算都需要计算 $d$ 维特征。当数据规模为 $N$ 时，单次暴力计算开销高达 $\mathcal{O}(Nd)$。常数消耗极大。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-magnifying-glass-chart"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">排序与查询成本的平衡 (Query Cost)</span>
+                                <span class="list-desc">我们仅仅需要得分最相近的 $K$ 个，而不需要进行全局大排序（复杂度 $\mathcal{O}(N \log N)$），必须采用更加平摊的排序方案。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <span class="card-icon" style="color: var(--accent-emerald);"><i class="fa-solid fa-balance-scale"></i></span>
+                        <span class="card-title">系统设计突破目标</span>
+                        <p class="card-desc"><b>第一要素：</b>精简或跳过无效的空间范围，减少点积计算的计算基数。<br><b>第二要素：</b>哪怕无法避免的线性计算，也必须使用硬件底座指令加速，将其做到极致。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 5: 策略层-混合策略 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">策略层 / Strategy</span>
+                    <h2 class="slide-title">4. 核心战略：低维度与高维度的混合分流策略</h2>
+                </div>
+                <span class="academic-section">4 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-three">
+                    <div class="card">
+                        <span class="card-icon" style="color: var(--accent-indigo);"><i class="fa-solid fa-diagram-project"></i></span>
+                        <span class="card-title">1. 双轨决策树 (Double-Track)</span>
+                        <p class="card-desc">不使用单一索引对抗全维数据。依据原始物理维度 $d$ 的大小自适应流转至不同的最优执行路径。</p>
+                    </div>
+                    <div class="card" style="border-color: var(--accent-blue);">
+                        <span class="card-icon" style="color: var(--accent-blue);"><i class="fa-solid fa-leaf"></i></span>
+                        <span class="card-title">2. 低维路径 ($d \le 16$)</span>
+                        <p class="card-desc"><b>启用空间索引。</b>空间相对稀疏，点之间的几何空间划分具有强悍的几何剪枝价值。启用高效 KD-Tree 过滤。</p>
+                    </div>
+                    <div class="card" style="border-color: var(--accent-rose);">
+                        <span class="card-icon" style="color: var(--accent-rose);"><i class="fa-solid fa-bolt"></i></span>
+                        <span class="card-title">3. 高维路径 ($d > 16$)</span>
+                        <p class="card-desc"><b>绕过空间索引。</b>高维包围盒迅速膨胀丧失剪枝边界。舍弃任何树结构带来的多余冗余开销，转为硬件级暴力扫描。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 6: 策略层-数学统一 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">策略层 / Strategy</span>
+                    <h2 class="slide-title">5. 数学优化：欧氏距离与内积检索的点积统一</h2>
+                </div>
+                <span class="academic-section">5 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <p style="font-size: 14.5px; color: var(--text-muted); margin-bottom: 10px;">
+                            通过严格的代数展开，将两种不同模式（L2与内积）的计算底层，融合归纳到统一的点积硬件执行通路中：
+                        </p>
+                        <div class="math-box">
+                            $$L_2^2(q, v) = \sum_{i=1}^d (q_i - v_i)^2 = \|q\|^2 + \|v\|^2 - 2(q \cdot v)$$
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-compress-arrows-to-box"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">消除冗余计算</span>
+                                <span class="list-desc">$\|q\|^2$ 单词查询中为常数，只计算一次；$\|v\|^2$ 在 ADD 插入时完成预计算存储。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <span class="card-icon" style="color: var(--accent-emerald);"><i class="fa-solid fa-microchip"></i></span>
+                        <span class="card-title">工程性能收益</span>
+                        <p class="card-desc"><b>1. 统一性：</b>统一使用硬件级别的点积指令执行相似度计算，两种检索模式完全复用同一套汇编矢量并行机制。</p>
+                        <p class="card-desc" style="margin-top: 8px;"><b>2. 减免减算：</b>欧氏距离平方检索，由传统的减法+平方+累加，直接缩减为一次纯粹的高效点积指令运算。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 7: 存储层-HASH表与扰动 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-storage">存储层 / Storage</span>
+                    <h2 class="slide-title">6. 存储基础：哈希映射与高强度 Mix 扰动函数</h2>
+                </div>
+                <span class="academic-section">6 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="code-block" style="height: 100%;">
+<span class="code-keyword">inline unsigned int</span> <span class="code-func">mix</span>(<span class="code-type">int</span> x)<span class="code-keyword"> const</span> {
+    <span class="code-type">unsigned int</span> h = (<span class="code-type">unsigned int</span>)x;
+    h ^= h >> <span class="code-num">16</span>;
+    h *= <span class="code-num">0x7feb352dU</span>; <span class="code-comment">// 混淆高位和低位特征</span>
+    h ^= h >> <span class="code-num">15</span>;
+    h *= <span class="code-num">0x846ca68bU</span>; <span class="code-comment">// 再次位移乘法，打破局部规律</span>
+    h ^= h >> <span class="code-num">16</span>;
+    <span class="code-keyword">return</span> h & (HASH_SIZE - <span class="code-num">1</span>); <span class="code-comment">// 2的幂次按位与取模</span>
+}
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-magnifying-glass-location"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">为什么不能使用树或链表</span>
+                                <span class="list-desc">AVL树或红黑树查找复杂度为 $\mathcal{O}(\log N)$，而开放哈希表平均查找性能为 $\mathcal{O}(1)$，对高频精准定位更有利。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-shuffle"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">雪崩扰动的必要性 (Avalanche Effect)</span>
+                                <span class="list-desc">生产环境下原始 ID 往往有很强的局部聚集连续规律。`mix` 函数通过大质数乘积扩散冲突，让探测链均匀分布。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 8: 存储层-一维对齐数组 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-storage">存储层 / Storage</span>
+                    <h2 class="slide-title">7. 底层物理基础：一维对齐顺序连续存储</h2>
+                </div>
+                <span class="academic-section">7 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-server"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">内存连续平铺设计 (Memory Locality)</span>
+                                <span class="list-desc">摒弃任何含有动态内存分配的二级指针存储方式。所有特征点坐标一并塞入一维数组 `coord[]` 连续存放，缓存友好度瞬间最大化。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-expand-arrows-alt"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">16字节物理对齐补齐 (Memory Padding)</span>
+                                <span class="list-desc">
+                                    对原始物理维度进行物理对齐：
+                                    $$\text{padDim} = \lfloor \frac{dim + 15}{16} \rfloor \times 16$$
+                                    空余维度坐标强行初始化为 0，这使 AVX2 每次加载时不需要做高开销的末尾边界截断。
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card" style="background-color: #fafbfd;">
+                        <span class="card-icon" style="color: var(--accent-indigo);"><i class="fa-solid fa-memory"></i></span>
+                        <span class="card-title">16位定点定常压缩 (short Precision)</span>
+                        <p class="card-desc">库内坐标处于 $[-10000, 10000]$。使用 2 字节 `short` 进行特征坐标持久化存放，相较于 4 字节 float，空间占用率瞬时缩减至 50%，配合 SIMD 可以单指令并载更多数据块。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 9: 存储层-代码实战VectorStore ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-storage">存储层 / Storage</span>
+                    <h2 class="slide-title">8. 底层存储实战：VectorStore 结构实现剖析</h2>
+                </div>
+                <span class="academic-section">8 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="code-block" style="height: 100%;">
+<span class="code-keyword">struct</span> <span class="code-type">VectorStore</span> {
+    <span class="code-type">int</span> dim;        <span class="code-comment">// 原始输入物理维度</span>
+    <span class="code-type">int</span> padDim;     <span class="code-comment">// 对齐到 16 字节边界的物理长度</span>
+    <span class="code-type">int</span> total;      <span class="code-comment">// 内部物理总存放节点</span>
+    <span class="code-type">int</span> alive;      <span class="code-comment">// 存活点数</span>
+    <span class="code-type">short</span> coord[(<span class="code-type">long long</span>)MAX_N * MAX_D]; <span class="code-comment">// 所有物理点坐标扁平存入一维</span>
+    <span class="code-type">int</span> ids[MAX_N]; <span class="code-comment">// 外部题目给定 ID</span>
+    <span class="code-type">long long</span> norm2[MAX_N]; <span class="code-comment">// 平方范数缓存</span>
+    <span class="code-type">int</span> normRoot[MAX_N]; <span class="code-comment">// 用于下界判断的整数平方根</span>
+    <span class="code-type">bool</span> dead[MAX_N]; <span class="code-comment">// 软删除状态标记</span>
+    
+    <span class="code-keyword">inline short</span> *<span class="code-func">row</span>(<span class="code-type">int</span> idx) { <span class="code-keyword">return</span> coord + (<span class="code-type">long long</span>)idx * padDim; }
+    <span class="code-keyword">inline const short</span> *<span class="code-func">rowConst</span>(<span class="code-type">int</span> idx)<span class="code-keyword"> const</span> { <span class="code-keyword">return</span> coord + (<span class="code-type">long long</span>)idx * padDim; }
+};
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 10: 查询层-Top-K堆设计 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">9. 结果维护核心：最差优先 Top-K 堆管理</h2>
+                </div>
+                <span class="academic-section">9 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="card" style="justify-content: center; background-color: #fafbfd;">
+                        <span class="card-icon"><i class="fa-solid fa-circle-down"></i></span>
+                        <span class="card-title">变态小根/大根变体堆</span>
+                        <p class="card-desc"><b>欧氏距离检索：</b>值越小越好。我们将“大值”作为最差元素置于堆顶。<br><b>内积检索：</b>值越大越好。我们将“小值”作为最差元素置于堆顶。</p>
+                        <p class="card-desc" style="margin-top: 10px;">堆顶时刻守卫着系统当前已找到的所有答案中最差的那一个。它就是我们的“防火墙边界”。</p>
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-compress"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">降低排序平摊成本</span>
+                                <span class="list-desc">全排序耗时高达 $\mathcal{O}(N \log N)$，而动态维护一个容量为 $K$ 的堆，每次更新消耗仅为常数级的 $\mathcal{O}(\log K)$。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-microchip"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">局部插入排序输出</span>
+                                <span class="list-desc">因为 $K \le 100$，检索结束后，对这 100 个元素直接在局部做单次简单的插入排序，常数极低且代码紧凑。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 11: 查询层-Top-K堆核心实现 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">10. 结果维护实战：TopK 堆过滤机制代码</h2>
+                </div>
+                <span class="academic-section">10 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="code-block" style="height: 100%;">
+<span class="code-keyword">inline void</span> <span class="code-func">add</span>(<span class="code-type">int</span> id, <span class="code-type">long long</span> score) {
+    <span class="code-type">ResultItem</span> cur = {score, id};
+    <span class="code-keyword">if</span> (size < limit) {
+        heap[size] = cur;
+        up(size);
+        ++size;
+    } <span class="code-keyword">else if</span> (better(cur, heap[<span class="code-num">0</span>])) { <span class="code-comment">// 只有优于当前堆顶（最差者）才予替换</span>
+        heap[<span class="code-num">0</span>] = cur;
+        down(<span class="code-num">0</span>); <span class="code-comment">// 替换后执行堆下沉</span>
+    }
+}
+<span class="code-comment">// worse判断用于确定何为堆顶，mode 0(L2距离)下大值是worse，mode 1(内积)下小值是worse</span>
+<span class="code-keyword">inline bool</span> <span class="code-func">better</span>(<span class="code-keyword">const</span> <span class="code-type">ResultItem</span> &a, <span class="code-keyword">const</span> <span class="code-type">ResultItem</span> &b)<span class="code-keyword"> const</span> {
+    <span class="code-keyword">if</span> (mode == <span class="code-num">0</span>) {
+        <span class="code-keyword">if</span> (a.score != b.score) <span class="code-keyword">return</span> a.score < b.score;
+        <span class="code-keyword">return</span> a.id < b.id;
+    }
+    <span class="code-keyword">if</span> (a.score != b.score) <span class="code-keyword">return</span> a.score > b.score;
+    <span class="code-keyword">return</span> a.id < b.id;
+}
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 12: 查询层-低维轴切分 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">11. 低维查询层：KD-Tree 的智能最大跨度切分</h2>
+                </div>
+                <span class="academic-section">11 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-arrows-up-down-left-right"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">最大跨度选轴 (Max Spread Selection)</span>
+                                <span class="list-desc">对每一维子空间计算极差 ($\text{Span} = \text{Max} - \text{Min}$)。选取跨度最大的物理维度进行几何切割。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-arrows-split-up-and-left"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">逼近理想超立方体几何</span>
+                                <span class="list-desc">优先在分布最松散的方向切分，可令子节点在空间物理结构上逼近“正立方体”，而非细长条，大幅度提高剪枝效率。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card" style="background-color: #fafbfd;">
+                        <span class="card-icon" style="color: var(--accent-indigo);"><i class="fa-solid fa-shield-halved"></i></span>
+                        <span class="card-title">快速中位数定位算法 (nthByAxis)</span>
+                        <p class="card-desc">建树核心是保持子树左右数据平衡。系统避开高开销的局部完全排序，利用快速排序选择（QuickSelect）思想，以 $\mathcal{O}(N)$ 平摊开销精准找到中位数分割点，规避排序性能损耗。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 13: 查询层-低维包围盒 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">12. 低维查询层：走迷宫式的 AABB 几何剪枝</h2>
+                </div>
+                <span class="academic-section">12 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="analogy-box">
+                        <div class="analogy-title">💡 深度类比：为什么低维检索像“走迷宫”？</div>
+                        <div class="analogy-text">
+                            低维空间几何结构极其清晰。检索就像是在空间中“走迷宫”。我们利用 **AABB包围盒** 对每一个迷宫走廊区间提供最小距离估计。<br>
+                            如果算出来这整个迷宫分支所产生的最优结果，都无法打败我们手中已掌握的 Top-K 候选（堆顶），我们就直接<b>掉头退缩（彻底剪枝这棵子树）</b>。
+                        </div>
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-scissors"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">剪枝的根本哲学 (Cost vs Benefit)</span>
+                                <span class="list-desc"><b>收益：</b>避开对这个几何节点下千万个点的点积重算。<br><b>代价：</b>计算 AABB 上下界 + 维护显式回溯栈。<br>在低维环境下，$Benefit \gg Cost$，剪枝收益达到顶峰。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 14: 查询层-低维核心代码 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">13. 低维查询层实战：几何限界与剪枝搜索核心</h2>
+                </div>
+                <span class="academic-section">13 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="code-block" style="height: 100%;">
+<span class="code-keyword">void</span> <span class="code-func">searchL2</span>(<span class="code-keyword">const</span> <span class="code-type">short</span> *q, <span class="code-type">__m256i</span> qPack, <span class="code-type">long long</span> qNorm, <span class="code-type">int</span> qRoot, <span class="code-type">TopK</span> &topk) {
+    <span class="code-type">int</span> stack[MAX_TREE_NODE], top = <span class="code-num">0</span>;
+    <span class="code-keyword">if</span> (root != -<span class="code-num">1</span>) stack[top++] = root;
+    <span class="code-keyword">while</span> (top > <span class="code-num">0</span>) {
+        <span class="code-type">int</span> node = stack[--top];
+        <span class="code-comment">// 只要当前包围盒的最优可能下界都不能战胜当前堆顶，则立即剪枝，跳过全套子树</span>
+        <span class="code-keyword">if</span> (topk.full() && minL2ToBox(node, q) > topk.worstScore()) <span class="code-keyword">continue</span>;
+        <span class="code-keyword">if</span> (nodes[node].count > <span class="code-num">0</span>) {
+            <span class="code-type">int</span> end = nodes[node].begin + nodes[node].count;
+            <span class="code-keyword">for</span> (<span class="code-type">int</span> i = nodes[node].begin; i < end; ++i) {
+                <span class="code-type">int</span> idx = order[i];
+                <span class="code-keyword">if</span> (!store->dead[idx]) evalL2Point(idx, q, qPack, qNorm, qRoot, topk);
+            }
+        } <span class="code-keyword">else</span> {
+            <span class="code-comment">// 后进先出栈，先压入差分支，再压入好分支，使好分支优先弹出，尽早收紧 Top-K 堆阈值</span>
+            <span class="code-type">int</span> left = nodes[node].child[<span class="code-num">0</span>], right = nodes[node].child[<span class="code-num">1</span>];
+            <span class="code-comment">// ... 节点压栈判定，按距离排序后压栈 ...</span>
+        }
+    }
+}
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 15: 查询层-高维退化与暴力扫描 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">14. 高维查询层：“直线路径匀速走”扫描选择</h2>
+                </div>
+                <span class="academic-section">14 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-rectangle-xmark"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">高维下空间索引退化 (Tree Degeneration)</span>
+                                <span class="list-desc">数据空间极其稀疏，每一个 AABB 包围盒几乎都覆盖了全域。剪枝概率无限逼近于零。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-minus"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">索引额外成本反客为主</span>
+                                <span class="list-desc">回溯、边界计算、节点入栈出栈。在无法剪枝的前提下，这些索引维护耗时彻底成了系统性灾难。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="analogy-box" style="background-color: #f0fdf4; border-left-color: #10b981;">
+                        <div class="analogy-title" style="color: #047857;">💡 深度类比：为什么高维我们坚决转为“直线匀速扫描”？</div>
+                        <div class="analogy-text" style="color: #065f46;">
+                            走迷宫（KD-Tree）需要一节一节分析路段（计算包围盒），极耗脑力。当迷宫（高维）大门全部敞开、无法阻拦任何人时，我们放弃探路，<b>直接以跑车的速度，顺着直线匀速直线走完全程。</b><br>
+                            硬件点积加速，就是我们的跑车引擎。
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 16: 查询层-AVX2加速 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">15. 高维查询层：AVX2 矢量寄存器硬件加速</h2>
+                </div>
+                <span class="academic-section">15 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="card" style="background-color: #fafbfd;">
+                        <span class="card-icon" style="color: var(--accent-emerald);"><i class="fa-solid fa-industry"></i></span>
+                        <span class="card-title">单指令多数据并行 (SIMD / AVX2)</span>
+                        <p class="card-desc">普通 C++ 累加像牛车运货。AVX2 开启 256 位寄存器物理车道。可将 16 个 16位短整型 `short` 数据同时载入，执行单条汇编指令并驾齐驱地处理。</p>
+                        <p class="card-desc" style="margin-top: 8px;"><b>_mm256_madd_epi16：</b>在单个硬件周期，把 16 对坐标同步乘算、相邻两两求和输出成 8 个 32位整型 <code>int</code>。</p>
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-bolt"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">双寄存器展开循环 (Unrolling)</span>
+                                <span class="list-desc">同时调度 <code>acc0</code> 与 <code>acc1</code>，免除流水线指令寄存器依赖性。一轮吞吐 32 个 `short` 乘加，消除分支指令气泡。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-code-merge"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">安全硬件预取优化 (Prefetching)</span>
+                                <span class="list-desc">利用 <code>__builtin_prefetch</code>。在计算当前行时提前载入后续行特征至 CPU 缓存，使流水线几乎无任何等待延迟。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 17: 查询层-AVX2代码 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-query">查询层 / Query</span>
+                    <h2 class="slide-title">16. 高维查询实战：AVX2 硬件点积极致乘加代码</h2>
+                </div>
+                <span class="academic-section">16 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="code-block" style="height: 100%;">
+<span class="code-type">static inline long long</span> <span class="code-func">dotFull</span>(<span class="code-keyword">const</span> <span class="code-type">short</span> *a, <span class="code-keyword">const</span> <span class="code-type">short</span> *b, <span class="code-type">int</span> padDim) {
+    <span class="code-type">__m256i</span> acc0 = _mm256_setzero_si256();
+    <span class="code-type">__m256i</span> acc1 = _mm256_setzero_si256();
+    <span class="code-type">int</span> j = <span class="code-num">0</span>;
+    <span class="code-keyword">for</span> (; j + <span class="code-num">32</span> <= padDim; j += <span class="code-num">32</span>) {
+        <span class="code-type">__m256i</span> x0 = _mm256_loadu_si256((<span class="code-keyword">const</span> <span class="code-type">__m256i</span> *)(a + j));
+        <span class="code-type">__m256i</span> y0 = _mm256_loadu_si256((<span class="code-keyword">const</span> <span class="code-type">__m256i</span> *)(b + j));
+        <span class="code-type">__m256i</span> x1 = _mm256_loadu_si256((<span class="code-keyword">const</span> <span class="code-type">__m256i</span> *)(a + j + <span class="code-num">16</span>));
+        <span class="code-type">__m256i</span> y1 = _mm256_loadu_si256((<span class="code-keyword">const</span> <span class="code-type">__m256i</span> *)(b + j + <span class="code-num">16</span>));
+        acc0 = _mm256_add_epi32(acc0, _mm256_madd_epi16(x0, y0)); <span class="code-comment">// 熔合乘加 (16对同步)</span>
+        acc1 = _mm256_add_epi32(acc1, acc1);
+    }
+    acc0 = _mm256_add_epi32(acc0, acc1);
+    <span class="code-type">int</span> tmp[<span class="code-num">8</span>];
+    _mm256_storeu_si256((<span class="code-type">__m256i</span> *)tmp, acc0);
+    <span class="code-type">long long</span> res = <span class="code-num">0</span>;
+    <span class="code-keyword">for</span> (<span class="code-type">int</span> i = <span class="code-num">0</span>; i < <span class="code-num">8</span>; ++i) res += tmp[i]; <span class="code-comment">// 归约到 64位长整型</span>
+    <span class="code-keyword">return</span> res;
+}
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 18: 更新层-低维懒删除 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-delete">删除与更新 / Delete</span>
+                    <h2 class="slide-title">17. 低维删除与更新：懒删除与平摊重建机制</h2>
+                </div>
+                <span class="academic-section">17 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-skull"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">懒标记软删除 (Tombstone Deletion)</span>
+                                <span class="list-desc">低维建树后数据下标 order 绑定严重，重整拓扑会导致整树结构崩溃。我们仅标记 `dead[idx] = true`。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-rectangle-list"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">Pending 缓冲区过滤</span>
+                                <span class="list-desc">新添加 ADD 的特征点暂不介入建树流程，而是缓存在 `staged` 暂存区。查询时执行树加缓冲区并发扫描，极速响应。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card" style="background-color: #fafbfd;">
+                        <span class="card-icon" style="color: var(--accent-rose);"><i class="fa-solid fa-recycle"></i></span>
+                        <span class="card-title">自适应自重整机制 (Adaptive Rebuild)</span>
+                        <p class="card-desc">当懒删除堆积点和暂存缓存新增点总数突破自适应临界阈值 $\text{Threshold}$ （默认存活点的 10% 或 1000 点）时，于空闲期触发一次物理连续重排，彻底擦除垃圾碎片，并全局重构一棵紧凑、高平衡的 KD-Tree。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 19: 更新层-高维覆盖删除 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-delete">删除与更新 / Delete</span>
+                    <h2 class="slide-title">18. 高维删除与更新：尾点物理覆盖删除</h2>
+                </div>
+                <span class="academic-section">18 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="code-block" style="height: 100%;">
+<span class="code-keyword">void</span> <span class="code-func">highDimDelete</span>(<span class="code-type">int</span> idx, <span class="code-type">int</span> deletedId) {
+    <span class="code-type">int</span> last = store.total - <span class="code-num">1</span>;
+    <span class="code-keyword">if</span> (idx != last) {
+        store.copyPoint(idx, last); <span class="code-comment">// 将物理存储大数组尾部的向量瞬间复制并搬运至当前被删位置</span>
+        idMap.put(store.ids[idx], idx); <span class="code-comment">// 重新关联移动后的映射键值</span>
+    }
+    --store.total;
+    --store.alive;
+    idMap.erase(deletedId); <span class="code-comment">// 彻底清除哈希表中的被删 ID</span>
+}
+                    </div>
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-shield-halved"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">高维无索引的天然物理红利</span>
+                                <span class="list-desc">高维模式彻底废弃了空间树，所以数组内部排列顺序没有任何几何语义限制。</span>
+                            </div>
+                        </div>
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-compress-arrows-to-box"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">完全零内存空洞</span>
+                                <span class="list-desc">覆盖搬运可以实现 $\mathcal{O}(d)$ 的常数级删除速度，保持向量空间 100% 紧凑。完全消除空闲碎片，完美保护高能 AVX2 的指令流水。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 20: 总结陈述 ==================== -->
+        <div class="slide">
+            <div class="slide-header">
+                <div class="header-title-area">
+                    <span class="badge badge-strategy">总结陈述 / Summary</span>
+                    <h2 class="slide-title">19. 汇报总结：整体数据流链路图解</h2>
+                </div>
+                <span class="academic-section">19 / 20</span>
+            </div>
+            <div class="slide-content">
+                <div class="layout-split">
+                    <div class="text-section">
+                        <div class="list-item">
+                            <span class="list-bullet"><i class="fa-solid fa-diagram-next"></i></span>
+                            <div class="list-content">
+                                <span class="list-title">极速执行链路 (The Pipeline Flow)</span>
+                                <span class="list-desc">
+                                    1. 输入原始数据 ID $\to$ 哈希表 $mix$ 扰动计算 $\to$ 零延迟秒定位内部下标索引 <code>idx</code>。<br>
+                                    2. 检索路径分流决策：低维进入 KD-Tree 迷宫搜索 + AABB 跳过区域；高维放弃挣扎，转投对齐数组执行 AVX2 并行物理扫描。<br>
+                                    3. Top-K 最差优先堆动态截断过滤 $\to$ 终极高能小数据局域排序输出结果。
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card" style="background-color: #fcfdfa; border-color: #10b981;">
+                        <span class="card-icon" style="color: #10b981;"><i class="fa-solid fa-lightbulb"></i></span>
+                        <span class="card-title">对本课题相似度检索机制的深刻理解</span>
+                        <p class="card-desc"><b>相似度检索的本质，是工程与数学的绝妙妥协。</b></p>
+                        <p class="card-desc" style="margin-top: 8px;">面对维度灾难，系统不再盲目崇拜复杂、花哨的空间索引，而是采用“空间换时间”存储策略（提前固化平方范数），并通过压榨底层处理器的矢量硬件运算能力（AVX2）来抵抗数学劣势。混合策略才是通往现实工业生产高性能的正确通路。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SLIDE 21: Q&A ==================== -->
+        <div class="slide">
+            <div class="slide-back">
+                <span class="badge badge-strategy" style="font-size: 13px; padding: 6px 14px;">Mini-VDB High-Dimensional Indexing Report</span>
+                <h1 style="font-size: 64px; font-weight: 800; color: var(--text-main); margin: 15px 0;">Q & A</h1>
+                <p style="font-size: 18px; color: var(--accent-blue); font-weight: 500;">感谢各位评委老师同学！欢迎交流提问。</p>
+                <div style="width: 120px; height: 3px; background-color: var(--accent-blue); margin-top: 5px;"></div>
+                <p style="font-size: 13px; color: var(--text-muted); font-family: 'Fira Code', monospace; margin-top: 50px;">
+                    [Low-Dim Box Pruning Map | High-Dim Continuous Parallel Scan | Tombstone & Auto-Rebuilding]
+                </p>
+            </div>
+        </div>
+
+        <!-- 控制面板 -->
+        <div class="controls">
+            <button class="btn-nav" id="btn-prev" title="上一页 (←)"><i class="fa-solid fa-chevron-left"></i></button>
+            <span class="counter" id="counter-display">1 / 21</span>
+            <button class="btn-nav" id="btn-next" title="下一页 (→/空格)"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+
+        <div class="slide-footer-info">动态高维向量检索系统 (Mini-VDB) 算法汇报</div>
+    </div>
+
+    <!-- 交互逻辑控制 -->
+    <script>
+        const pages = document.querySelectorAll('.slide');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+        const counterDisplay = document.getElementById('counter-display');
+        const progress = document.getElementById('progress');
+
+        let activePage = 0;
+        const totalPages = pages.length;
+
+        function refreshSlides() {
+            pages.forEach((page, i) => {
+                if (i === activePage) {
+                    page.classList.add('active');
+                } else {
+                    page.classList.remove('active');
+                }
+            });
+
+            counterDisplay.textContent = `${activePage + 1} / ${totalPages}`;
+            const pct = (activePage / (totalPages - 1)) * 100;
+            progress.style.width = `${pct}%`;
+        }
+
+        function nextPage() {
+            if (activePage < totalPages - 1) {
+                activePage++;
+                refreshSlides();
+            }
+        }
+
+        function prevPage() {
+            if (activePage > 0) {
+                activePage--;
+                refreshSlides();
+            }
+        }
+
+        btnNext.addEventListener('click', nextPage);
+        btnPrev.addEventListener('click', prevPage);
+
+        // 键盘控制（支持左右方向键和空格）
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ') {
+                nextPage();
+            } else if (e.key === 'ArrowLeft') {
+                prevPage();
+            }
+        });
+
+        // 初始化
+        refreshSlides();
+
+        // 此时 DOM 树与底层 HTML 已完全解析并稳定构建完毕
+        // 我们在此安全且无竞争地触发 KaTeX 数学公式自适应高精渲染，完美渲染公式，规避 'No element provided to render' 错误。
+        if (typeof renderMathInElement === 'function') {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '$', right: '$', display: false},
+                    {left: '\\(', right: '\\)', display: false},
+                    {left: '\\[', right: '\\]', display: true}
+                ],
+                throwOnError: false
+            });
+        }
+    </script>
+</body>
+</html>
